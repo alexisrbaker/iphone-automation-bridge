@@ -1,7 +1,8 @@
 import queue
 import unittest
+from unittest.mock import patch
 
-from player import restart_round
+from player import new_round_ready, restart_round
 
 
 class FakePhone:
@@ -40,6 +41,24 @@ class RestartRoundTests(unittest.TestCase):
         self.assertEqual(len(phone.taps), 1)
         self.assertIn("was not pressed", events.get_nowait())
 
+    def test_changed_settled_board_starts_the_fresh_round_even_if_label_persists(self):
+        previous = [["a", "b"], ["c", "d"]]
+        current = [["a", "b"], ["c", "e"]]
+
+        with patch("player.board_is_complete", return_value=True), \
+             patch("player.matches", return_value=set()):
+            self.assertTrue(new_round_ready(current, previous, True))
+
+    def test_repeated_board_waits_while_restart_label_is_visible(self):
+        board = [["a", "b"], ["c", "d"]]
+
+        with patch("player.board_is_complete", return_value=True), \
+             patch("player.matches", return_value=set()):
+            self.assertFalse(new_round_ready(board, board, True))
+            self.assertTrue(new_round_ready(board, board, False))
+
 
 if __name__ == "__main__":
     unittest.main()
+
+

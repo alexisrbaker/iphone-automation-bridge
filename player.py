@@ -23,6 +23,14 @@ def restart_round(phone,live,events):
     events.put("No moves left. Started a new round.")
     return True
 
+def new_round_ready(board,previous_board,restart_label_visible):
+    """Accept a settled replacement board, even if the button label persists."""
+    return (
+        board_is_complete(board)
+        and not matches(board)
+        and (board != previous_board or not restart_label_visible)
+    )
+
 
 def worker(stop,events,live):
     try:
@@ -33,6 +41,7 @@ def worker(stop,events,live):
             last_move=None
             restart_pending=False
             restart_started=None
+            restart_board=None
             for step in range(500):
                 if stop.is_set(): break
                 shot=phone.screenshot(max_size=997).to_pil()
@@ -49,21 +58,26 @@ def worker(stop,events,live):
                         settled=True; break
                 if not settled:
                     events.put('Waiting for board animation'); continue
+                board,preview=analyze(shot)
+                events.put(preview.copy())
                 if restart_pending:
-                    # Do not tap twice while the result screen is still visible.
-                    if phone.find_text("Start new round", match="loose"):
+                    # A new round replaces the board and resets the game's score.
+                    # Board change is the primary signal; label disappearance also
+                    # handles the unlikely case where the random board repeats.
+                    label_visible=bool(phone.find_text("Start new round", match="loose"))
+                    if new_round_ready(board,restart_board,label_visible):
+                        restart_pending=False
+                        restart_started=None
+                        restart_board=None
+                        previous=None
+                        rejected.clear()
+                        last_move=None
+                    else:
                         if time.monotonic()-restart_started > 12:
-                            events.put("Start new round stayed visible; stopped.")
+                            events.put("New round did not produce a fresh board; stopped.")
                             break
                         if stop.wait(0.5): break
                         continue
-                    restart_pending=False
-                    restart_started=None
-                    previous=None
-                    rejected.clear()
-                    last_move=None
-                board,preview=analyze(shot)
-                events.put(preview.copy())
                 if not board_is_complete(board):
                     events.put("Waiting for every playable tile to settle")
                     if stop.wait(0.8): break
@@ -77,6 +91,7 @@ def worker(stop,events,live):
                     if restart_round(phone,live,events):
                         restart_pending=True
                         restart_started=time.monotonic()
+                        restart_board=board
                         continue
                     break
                 if board==previous:
@@ -140,3 +155,4 @@ def main():
     poll(); root.mainloop()
 
 if __name__=="__main__": main()
+
