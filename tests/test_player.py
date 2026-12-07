@@ -2,18 +2,23 @@ import queue
 import unittest
 from unittest.mock import patch
 
-from player import new_round_ready, restart_round
+from player import new_round_ready, restart_label_visible, restart_round
 
 
 class FakePhone:
     def __init__(self, error=None):
         self.error = error
         self.taps = []
+        self.text_queries = []
 
     def tap_text(self, text, **kwargs):
         self.taps.append((text, kwargs))
         if self.error:
             raise self.error
+
+    def find_text(self, text, **kwargs):
+        self.text_queries.append((text, kwargs))
+        return [text]
 
 
 class RestartRoundTests(unittest.TestCase):
@@ -56,6 +61,15 @@ class RestartRoundTests(unittest.TestCase):
              patch("player.matches", return_value=set()):
             self.assertFalse(new_round_ready(board, board, True))
             self.assertTrue(new_round_ready(board, board, False))
+
+    def test_restart_label_query_uses_supported_contains_match_mode(self):
+        phone = FakePhone()
+
+        self.assertTrue(restart_label_visible(phone))
+        self.assertEqual(
+            phone.text_queries,
+            [("Start new round", {"match": "contains"})],
+        )
 
 
 if __name__ == "__main__":

@@ -31,6 +31,10 @@ def new_round_ready(board,previous_board,restart_label_visible):
         and (board != previous_board or not restart_label_visible)
     )
 
+def restart_label_visible(phone):
+    """Use the text match modes supported by the IceScreenTouch client."""
+    return bool(phone.find_text("Start new round", match="contains"))
+
 
 def worker(stop,events,live):
     try:
@@ -64,7 +68,7 @@ def worker(stop,events,live):
                     # A new round replaces the board and resets the game's score.
                     # Board change is the primary signal; label disappearance also
                     # handles the unlikely case where the random board repeats.
-                    label_visible=bool(phone.find_text("Start new round", match="loose"))
+                    label_visible=restart_label_visible(phone)
                     if new_round_ready(board,restart_board,label_visible):
                         restart_pending=False
                         restart_started=None
