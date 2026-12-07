@@ -1,0 +1,29 @@
+name: Build Match 3 player
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - player.py
+      - recognize.py
+      - match3.py
+      - requirements.txt
+      - .github/workflows/player.yml
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: shinplaster/IceScreenTouch
+          path: upstream
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt pyinstaller ./upstream/clients/python
+      - run: python -m compileall player.py recognize.py match3.py
+      - run: python -m PyInstaller --onefile --windowed --name EnjoyMatch3 --collect-all icescreentouch player.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EnjoyMatch3-Windows
+          path: dist/EnjoyMatch3.exe
