@@ -3,6 +3,7 @@ from tkinter import ttk
 import threading,queue,time
 from collections import Counter
 from recognize import analyze
+from PIL import ImageTk
 from match3 import moves,matches
 
 def point(cell):
@@ -21,7 +22,7 @@ def worker(stop,events,live):
                     raise RuntimeError("Unexpected screen proportions")
                 board,preview=analyze(shot)
                 counts=Counter(v for row in board for v in row if v is not None)
-                preview.save("preview.png")
+                events.put(preview.copy())
                 if not 5<=len(counts)<=8 or min(counts.values())<2:
                     raise RuntimeError(f"Uncertain tile recognition: {dict(counts)}; see preview.png")
                 options=moves(board)
@@ -51,7 +52,7 @@ def worker(stop,events,live):
 
 def main():
     root=tk.Tk(); root.title("Enjoy Match 3")
-    root.geometry("530x240")
+    root.geometry("530x780")
     events=queue.Queue(); stop=threading.Event()
     status=tk.StringVar(value="Open an active Match 3 board before starting.")
     live=tk.BooleanVar(value=False)
@@ -69,7 +70,11 @@ def main():
                 msg=events.get_nowait()
                 if msg is None:
                     running=False; start_button.config(state="normal")
-                else: status.set(msg)
+                elif isinstance(msg,str): status.set(msg)
+                else:
+                    msg.thumbnail((320,530))
+                    picture.image=ImageTk.PhotoImage(msg)
+                    picture.config(image=picture.image)
         except queue.Empty: pass
         root.after(100,poll)
     ttk.Label(root,text="Enjoy Match 3",font=("Segoe UI",18)).pack(pady=12)
@@ -78,6 +83,7 @@ def main():
     start_button=ttk.Button(root,text="Start",command=start); start_button.pack()
     ttk.Button(root,text="Stop",command=stop.set).pack(pady=5)
     root.protocol("WM_DELETE_WINDOW",lambda:(stop.set(),root.destroy()))
+    picture=ttk.Label(root); picture.pack()
     poll(); root.mainloop()
 
 if __name__=="__main__": main()
