@@ -1,17 +1,10 @@
 # iPhone Automation Bridge
 
-Windows-compatible Python 3 command-line prototype for an existing WebDriverAgent (WDA) endpoint. It does not install WDA, provide Bluetooth control, or bypass signing. A compatible signed running WDA instance and USB port forwarding are prerequisites. Setup normally requires macOS/Xcode or a compatible prebuilt signed runner. This is not yet the license-free Bluetooth solution.
+Uses the upstream MIT-licensed [IceScreen Touch](https://github.com/shinplaster/IceScreenTouch) Bluetooth HID and AirPlay integration. No WebDriverAgent or Apple developer account. Requires Windows 10/11 x64, BLE peripheral support, Wi-Fi and a separate AirPlay receiver. Physical compatibility is not yet tested.
 
-Upstream: https://github.com/appium/WebDriverAgent
+## First setup
+Download the Windows build from this repository's Actions artifacts after a successful build. Extract it, run IceScreenTouch.exe and follow its Status checklist. Install an AirPlay receiver as described in the [upstream guide](https://github.com/shinplaster/IceScreenTouch/blob/main/docs/USER-GUIDE.md). On iPhone enable Settings > Accessibility > Zoom and pair as instructed by the app. Start Screen Mirroring. Test a harmless swipe. In Settings enable Automation API and save. Keep the token private. The upstream Python client verifies local process ownership.
 
-With a trusted local WDA endpoint forwarded to localhost:8100:
+For the optional command-line probe, install Python 3.10+ and install the upstream client from its clients/python directory using pip install . Then run python bridge.py status, python bridge.py screen, or python bridge.py swipe 0.5 0.8 0.5 0.2 on a harmless screen. Coordinates are normalized. No automatic game play yet.
 
-```sh
-python bridge.py status
-python bridge.py session
-python bridge.py screen screen.png
-python bridge.py swipe 100 200 150 200
-python bridge.py launch com.apple.Preferences
-```
-
-Coordinates are iOS logical points. Test on a harmless screen first. Some WDA versions require session-scoped routes. Do not expose WDA to the internet. No game solver is included. Physical device compatibility is untested.
+The build is unsigned and includes no AirPlay receiver. Do not disable Windows security to run it. Upstream source is built without changes; its original name is retained for this private-use upstream build, not a rebranded product. See upstream license and trademark terms.
