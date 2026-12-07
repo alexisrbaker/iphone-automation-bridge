@@ -1,6 +1,7 @@
 import tkinter as tk
 from tkinter import ttk
 import threading,queue,time
+import numpy as np
 from collections import Counter
 from recognize import analyze
 from PIL import ImageTk
@@ -20,11 +21,24 @@ def worker(stop,events,live):
                 shot=phone.screenshot(max_size=997).to_pil()
                 if not 0.43 < shot.width/shot.height < 0.53:
                     raise RuntimeError("Unexpected screen proportions")
+                settled=False
+                for attempt in range(20):
+                    if stop.wait(0.35): return
+                    next_shot=phone.screenshot(max_size=997).to_pil()
+                    a=np.asarray(shot.convert('RGB').resize((240,520)),dtype=float)[125:435]
+                    b=np.asarray(next_shot.convert('RGB').resize((240,520)),dtype=float)[125:435]
+                    shot=next_shot
+                    if np.mean(np.abs(a-b))<1.5:
+                        settled=True; break
+                if not settled:
+                    events.put('Waiting for board animation'); continue
                 board,preview=analyze(shot)
                 counts=Counter(v for row in board for v in row if v is not None)
                 events.put(preview.copy())
                 if not 5<=len(counts)<=8 or min(counts.values())<2:
-                    raise RuntimeError(f"Uncertain tile recognition: {dict(counts)}; see preview.png")
+                    events.put(f"Waiting for complete board: {dict(counts)}")
+                    if stop.wait(0.8): break
+                    continue
                 options=moves(board)
                 preview.save("preview.png")
                 if matches(board):
