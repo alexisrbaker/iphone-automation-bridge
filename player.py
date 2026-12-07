@@ -35,7 +35,7 @@ def worker(stop,events,live):
                 board,preview=analyze(shot)
                 counts=Counter(v for row in board for v in row if v is not None)
                 events.put(preview.copy())
-                if not 5<=len(counts)<=8 or min(counts.values())<2:
+                if not 4<=len(counts)<=12:
                     events.put(f"Waiting for complete board: {dict(counts)}")
                     if stop.wait(0.8): break
                     continue
