@@ -2,8 +2,7 @@ import tkinter as tk
 from tkinter import ttk
 import threading,queue,time
 import numpy as np
-from collections import Counter
-from recognize import analyze
+from recognize import analyze, board_is_complete
 from PIL import ImageTk
 from match3 import moves,matches
 
@@ -35,10 +34,9 @@ def worker(stop,events,live):
                 if not settled:
                     events.put('Waiting for board animation'); continue
                 board,preview=analyze(shot)
-                counts=Counter(v for row in board for v in row if v is not None)
                 events.put(preview.copy())
-                if not 4<=len(counts)<=12:
-                    events.put(f"Waiting for complete board: {dict(counts)}")
+                if not board_is_complete(board):
+                    events.put("Waiting for every playable tile to settle")
                     if stop.wait(0.8): break
                     continue
                 options=moves(board)
