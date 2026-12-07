@@ -7,7 +7,7 @@ from match3 import moves,matches
 
 def point(cell):
     y,x=cell
-    return ((53+73.5*x)/478,(295+73.5*y)/997)
+    return ((55+73.5*x)/479,(296+73.5*y)/1033)
 
 def worker(stop,events,live):
     try:
@@ -21,8 +21,9 @@ def worker(stop,events,live):
                     raise RuntimeError("Unexpected screen proportions")
                 board,preview=analyze(shot)
                 counts=Counter(v for row in board for v in row if v is not None)
+                preview.save("preview.png")
                 if not 5<=len(counts)<=8 or min(counts.values())<2:
-                    raise RuntimeError("Uncertain tile recognition; stopped")
+                    raise RuntimeError(f"Uncertain tile recognition: {dict(counts)}; see preview.png")
                 options=moves(board)
                 preview.save("preview.png")
                 if matches(board):
