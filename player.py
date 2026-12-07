@@ -16,6 +16,8 @@ def worker(stop,events,live):
         from icescreentouch import Client
         with Client() as phone:
             previous=None
+            rejected=set()
+            last_move=None
             for step in range(500):
                 if stop.is_set(): break
                 shot=phone.screenshot(max_size=997).to_pil()
@@ -48,7 +50,13 @@ def worker(stop,events,live):
                     events.put("No recognized moves. Check preview and restart manually.")
                     break
                 if board==previous:
-                    raise RuntimeError("Board did not change after swipe")
+                    rejected.add(last_move)
+                else:
+                    rejected.clear()
+                options=[o for o in options if (o[1],o[2]) not in rejected]
+                if not options:
+                    events.put("All candidate moves rejected; stopped")
+                    break
                 score,a,b=options[0]
                 events.put(f"Move {step+1}: {a} to {b}, {score} matched tiles")
                 if not live: break
@@ -57,6 +65,7 @@ def worker(stop,events,live):
                 if check!=board: continue
                 if stop.is_set(): break
                 phone.swipe(point(a),point(b),duration_ms=300)
+                last_move=(a,b)
                 previous=board
                 if stop.wait(1.2): break
     except Exception as e:
