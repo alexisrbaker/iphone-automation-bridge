@@ -4,7 +4,7 @@ from PIL import Image,ImageDraw
 import numpy as np
 from match3 import moves
 
-def analyze(im, threshold=0.24):
+def analyze(im, threshold=0.14):
     im=im.convert("RGB")
     w,h=im.size
     samples=[]; cells=[]
@@ -32,7 +32,7 @@ def analyze(im, threshold=0.24):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
-    p.add_argument("image"); p.add_argument("--threshold",type=float,default=0.24)
+    p.add_argument("image"); p.add_argument("--threshold",type=float,default=0.14)
     p.add_argument("--preview",default="preview.png")
     a=p.parse_args()
     b,im=analyze(Image.open(a.image),a.threshold)
