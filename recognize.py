@@ -1,0 +1,40 @@
+"""Offline screenshot analyzer. Produces a board preview; never sends input."""
+import argparse,json
+from PIL import Image,ImageDraw
+import numpy as np
+from match3 import moves
+
+def analyze(im, threshold=0.24):
+    im=im.convert("RGB")
+    w,h=im.size
+    samples=[]; cells=[]
+    for y in range(8):
+        for x in range(6):
+            if (y,x) in ((0,0),(7,5)): continue
+            cx=(53+73.5*x)/478*w; cy=(295+73.5*y)/997*h
+            crop=im.crop((int(cx-28/478*w),int(cy-29/997*h),int(cx+28/478*w),int(cy+29/997*h))).resize((24,24))
+            a=np.asarray(crop,dtype=float)/255
+            sat=a.max(2)-a.min(2)
+            feature=np.concatenate([(a*sat[:,:,None]).ravel(),sat.ravel()])
+            samples.append(feature); cells.append((y,x,cx,cy))
+    groups=[]
+    board=[[None]*6 for _ in range(8)]
+    for f,(y,x,cx,cy) in zip(samples,cells):
+        distances=[float(np.sqrt(np.mean((f-g)**2))) for g in groups]
+        if distances and min(distances)<threshold: k=int(np.argmin(distances))
+        else: k=len(groups); groups.append(f)
+        board[y][x]=k
+    draw=ImageDraw.Draw(im)
+    for y,x,cx,cy in cells:
+        draw.rectangle((cx-12,cy-12,cx+12,cy+12),fill="black")
+        draw.text((cx-8,cy-8),str(board[y][x]),fill="white")
+    return board,im
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("image"); p.add_argument("--threshold",type=float,default=0.24)
+    p.add_argument("--preview",default="preview.png")
+    a=p.parse_args()
+    b,im=analyze(Image.open(a.image),a.threshold)
+    im.save(a.preview)
+    print(json.dumps({"board":b,"candidate_moves":moves(b)},indent=2))
