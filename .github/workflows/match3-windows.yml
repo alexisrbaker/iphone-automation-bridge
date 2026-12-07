@@ -1,0 +1,31 @@
+name: Match 3 Windows executable
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'recognize.py'
+      - 'player.py'
+      - 'match3.py'
+      - 'tests/**'
+      - '.github/workflows/match3-windows.yml'
+permissions:
+  contents: read
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: python -m pip install numpy Pillow pyinstaller
+      - name: Run offline regressions
+        run: python -m unittest discover -s tests -v
+      - name: Package standalone Windows player
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name EnjoyMatch3 --collect-all numpy player.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EnjoyMatch3-Windows
+          path: dist/EnjoyMatch3.exe
+          if-no-files-found: error
