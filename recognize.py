@@ -17,13 +17,20 @@ def analyze(im, threshold=0.14):
             sat=a.max(2)-a.min(2)
             feature=np.concatenate([(a*sat[:,:,None]).ravel(),sat.ravel()])
             samples.append(feature); cells.append((y,x,cx,cy))
-    groups=[]
+    # Cluster each round independently, using average-link distances.
+    # No icon templates or fixed palette are retained between captures.
+    features=np.asarray(samples)
+    distances=np.sqrt(np.mean((features[:,None,:]-features[None,:,:])**2,axis=2))
+    clusters=[[i] for i in range(len(samples))]
+    while len(clusters)>6:
+        d,i,j=min((float(distances[np.ix_(a,b)].mean()),i,j)
+                  for i,a in enumerate(clusters) for j,b in enumerate(clusters) if i<j)
+        clusters[i].extend(clusters.pop(j))
     board=[[None]*6 for _ in range(8)]
-    for f,(y,x,cx,cy) in zip(samples,cells):
-        distances=[float(np.sqrt(np.mean((f-g)**2))) for g in groups]
-        if distances and min(distances)<threshold: k=int(np.argmin(distances))
-        else: k=len(groups); groups.append(f)
-        board[y][x]=k
+    for k,cluster in enumerate(sorted(clusters,key=min)):
+        for i in cluster:
+            y,x,_,_=cells[i]
+            board[y][x]=k
     draw=ImageDraw.Draw(im)
     for y,x,cx,cy in cells:
         draw.rectangle((cx-12,cy-12,cx+12,cy+12),fill="black")
