@@ -67,7 +67,7 @@ class RecognitionTests(unittest.TestCase):
     def test_rare_special_not_forced_into_other_class(self):
         images=[np.zeros((32,32,3),dtype=np.float32) for _ in range(5)]
         for i,img in enumerate(images):
-            img[5:25,5:25,i%3]=0.8
+            img[5+i:20+i,5:20,i%3]=0.8
         labels,_=classify(images)
         self.assertEqual(len(labels),5)
 
