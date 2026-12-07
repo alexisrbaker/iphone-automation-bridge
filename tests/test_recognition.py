@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance
@@ -104,6 +105,23 @@ class RecognitionTests(unittest.TestCase):
         labels, _ = classify(crops)
         self.assertEqual(len(set(labels)), 5)
 
+    def test_supplied_screenshots_recognize_repeated_icons(self):
+        fixtures = Path(__file__).parent / "fixtures"
+        for filename in ("board_real_1.png", "board_real_2.png"):
+            with self.subTest(filename=filename):
+                board, _ = analyze(Image.open(fixtures / filename))
+                self.assertTrue(board_is_complete(board))
+                classes = {board[y][x] for y in range(8) for x in range(6)
+                           if (y, x) not in MISSING}
+                self.assertGreaterEqual(len(classes), 4)
+                self.assertLessEqual(len(classes), 12)
+
+        # The first row of the second screenshot has three copies of the same
+        # cocktail icon, including one with a selection highlight over it.
+        board, _ = analyze(Image.open(fixtures / "board_real_2.png"))
+        self.assertEqual(board[0][1], board[0][2])
+        self.assertEqual(board[0][1], board[0][4])
+
     def test_board_can_have_more_than_twelve_icon_classes(self):
         board = [[y*6+x for x in range(6)] for y in range(8)]
         board[0][0] = board[7][5] = None
@@ -114,3 +132,7 @@ class RecognitionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+

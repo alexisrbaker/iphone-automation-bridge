@@ -47,7 +47,10 @@ def worker(stop,events,live):
             restart_pending=False
             restart_started=None
             restart_board=None
-            for step in range(500):
+            step = 0
+            unchanged_after_swipe = 0
+            while not stop.is_set():
+                step += 1
                 if stop.is_set(): break
                 shot=phone.screenshot(max_size=997).to_pil()
                 if not 0.43 < shot.width/shot.height < 0.53:
@@ -100,15 +103,31 @@ def worker(stop,events,live):
                         continue
                     break
                 if board==previous:
+                    unchanged_after_swipe += 1
+                    # A screenshot can briefly repeat while the app is still
+                    # animating or the capture service is returning a cached
+                    # frame. Do not reject a move on the first unchanged read.
+                    if unchanged_after_swipe < 3:
+                        events.put("Waiting for the board to update after the swipe")
+                        if stop.wait(0.8): break
+                        continue
                     rejected.add(last_move)
                 else:
                     rejected.clear()
+                    unchanged_after_swipe = 0
                 options=[o for o in options if (o[1],o[2]) not in rejected]
                 if not options:
-                    events.put("All candidate moves rejected; stopped")
-                    break
+                    # Keep watching for an updated board instead of declaring
+                    # a dead board from a potentially stale capture.
+                    events.put("No move confirmed yet; refreshing the board")
+                    rejected.clear()
+                    previous=None
+                    last_move=None
+                    unchanged_after_swipe=0
+                    if stop.wait(1.0): break
+                    continue
                 score,a,b=options[0]
-                events.put(f"Move {step+1}: {a} to {b}, {score} matched tiles")
+                events.put(f"Move {step}: {a} to {b}, {score} matched tiles")
                 if not live: break
                 if stop.wait(0.3): break
                 check,_=analyze(phone.screenshot(max_size=997).to_pil())
@@ -117,6 +136,7 @@ def worker(stop,events,live):
                 phone.swipe(point(a),point(b),duration_ms=300)
                 last_move=(a,b)
                 previous=board
+                unchanged_after_swipe=0
                 if stop.wait(1.2): break
     except Exception as e:
         events.put(str(e))

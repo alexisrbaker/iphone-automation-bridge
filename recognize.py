@@ -117,6 +117,19 @@ def classify(crops):
     np.fill_diagonal(distances, np.inf)
     cutoff = _adaptive_cutoff(distances)
 
+    # A few screenshots have no sharp gap in the full pairwise distribution:
+    # glints, drop shadows, and small tile shifts spread same-icon distances
+    # across the boundary. Estimate the within-icon scale from each tile's
+    # nearest neighbor, then only use it when that neighborhood is clearly
+    # tighter than the board-wide pair distribution. This leaves boards of
+    # genuinely unique special tiles unclustered.
+    nearest = np.min(distances, axis=1)
+    upper = distances[np.triu_indices(len(distances), 1)]
+    neighborhood = float(np.percentile(nearest, 90))
+    board_scale = float(np.median(upper))
+    if neighborhood < board_scale * 0.55:
+        cutoff = max(cutoff or 0.0, neighborhood * 2.5)
+
     # Complete-link merging prevents chaining unlike icons into one class.
     clusters = [[i] for i in range(len(crops))]
     if cutoff is not None:
@@ -187,3 +200,5 @@ if __name__ == "__main__":
     preview.save(args.preview)
     print(json.dumps({"board": board, "confidence": confidence,
                       "candidate_moves": moves(board)}, indent=2))
+
+
