@@ -16,7 +16,7 @@ def analyze(im, threshold=0.14):
             a=np.asarray(crop,dtype=float)/255
             sat=a.max(2)-a.min(2)
             mask=np.clip((sat-0.12)*3,0,1)
-            feature=np.concatenate([(a*mask[:,:,None]).ravel(),mask.ravel()])
+            feature=np.concatenate([(a*mask[:,:,None]).ravel(),(mask*1.5).ravel(),(np.diff(mask,axis=0)*2).ravel(),(np.diff(mask,axis=1)*2).ravel()])
             samples.append(feature); cells.append((y,x,cx,cy))
     # Cluster each round independently, using average-link distances.
     # No icon templates or fixed palette are retained between captures.
@@ -26,7 +26,7 @@ def analyze(im, threshold=0.14):
     while len(clusters)>1:
         d,i,j=min((float(distances[np.ix_(a,b)].mean()),i,j)
                   for i,a in enumerate(clusters) for j,b in enumerate(clusters) if i<j)
-        if d>0.14: break
+        if d>threshold: break
         clusters[i].extend(clusters.pop(j))
     board=[[None]*6 for _ in range(8)]
     for k,cluster in enumerate(sorted(clusters,key=min)):
