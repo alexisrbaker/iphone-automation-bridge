@@ -10,6 +10,20 @@ def point(cell):
     y,x=cell
     return ((55+73.5*x)/479,(296+73.5*y)/1033)
 
+def restart_round(phone,live,events):
+    """Tap the game's labeled restart button only in live-control mode."""
+    if not live:
+        events.put("No legal moves. Enable live swipes to start a new round.")
+        return False
+    try:
+        phone.tap_text("Start new round", select="unique")
+    except Exception as exc:
+        events.put(f"No moves found, but Start new round was not pressed: {exc}")
+        return False
+    events.put("No moves left. Started a new round.")
+    return True
+
+
 def worker(stop,events,live):
     try:
         from icescreentouch import Client
@@ -17,6 +31,8 @@ def worker(stop,events,live):
             previous=None
             rejected=set()
             last_move=None
+            restart_pending=False
+            restart_started=None
             for step in range(500):
                 if stop.is_set(): break
                 shot=phone.screenshot(max_size=997).to_pil()
@@ -33,6 +49,19 @@ def worker(stop,events,live):
                         settled=True; break
                 if not settled:
                     events.put('Waiting for board animation'); continue
+                if restart_pending:
+                    # Do not tap twice while the result screen is still visible.
+                    if phone.find_text("Start new round", match="loose"):
+                        if time.monotonic()-restart_started > 12:
+                            events.put("Start new round stayed visible; stopped.")
+                            break
+                        if stop.wait(0.5): break
+                        continue
+                    restart_pending=False
+                    restart_started=None
+                    previous=None
+                    rejected.clear()
+                    last_move=None
                 board,preview=analyze(shot)
                 events.put(preview.copy())
                 if not board_is_complete(board):
@@ -45,7 +74,10 @@ def worker(stop,events,live):
                     if stop.wait(0.7): break
                     continue
                 if not options:
-                    events.put("No recognized moves. Check preview and restart manually.")
+                    if restart_round(phone,live,events):
+                        restart_pending=True
+                        restart_started=time.monotonic()
+                        continue
                     break
                 if board==previous:
                     rejected.add(last_move)
@@ -99,7 +131,7 @@ def main():
         except queue.Empty: pass
         root.after(100,poll)
     ttk.Label(root,text="Enjoy Match 3",font=("Segoe UI",18)).pack(pady=12)
-    ttk.Checkbutton(root,text="Enable live swipes (otherwise preview only)",variable=live).pack()
+    ttk.Checkbutton(root,text="Enable live controls (otherwise preview only)",variable=live).pack()
     ttk.Label(root,textvariable=status,wraplength=480).pack(pady=15)
     start_button=ttk.Button(root,text="Start",command=start); start_button.pack()
     ttk.Button(root,text="Stop",command=stop.set).pack(pady=5)
