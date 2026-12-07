@@ -1,10 +1,19 @@
 # iPhone Automation Bridge
 
-Uses the upstream MIT-licensed [IceScreen Touch](https://github.com/shinplaster/IceScreenTouch) Bluetooth HID and AirPlay integration. No WebDriverAgent or Apple developer account. Requires Windows 10/11 x64, BLE peripheral support, Wi-Fi and a separate AirPlay receiver. Physical compatibility is not yet tested.
+The Enjoy Match 3 Windows app puts bot controls, phone preview, connection startup, and board recognition in one window. **Connect + Start** reuses or opens IceScreen Touch and 5KPlayer, waits for the iPhone screenshot, then starts the bot.
 
-## First setup
-Download the Windows build from this repository's Actions artifacts after a successful build. Extract it, run IceScreenTouch.exe and follow its Status checklist. Install an AirPlay receiver as described in the [upstream guide](https://github.com/shinplaster/IceScreenTouch/blob/main/docs/USER-GUIDE.md). On iPhone enable Settings > Accessibility > Zoom and pair as instructed by the app. Start Screen Mirroring. Test a harmless swipe. In Settings enable Automation API and save. Keep the token private. The upstream Python client verifies local process ownership.
+## One-time setup
 
-For the optional command-line probe, install Python 3.10+ and install the upstream client from its clients/python directory using pip install . Then run python bridge.py status, python bridge.py screen, or python bridge.py swipe 0.5 0.8 0.5 0.2 on a harmless screen. Coordinates are normalized. No automatic game play yet.
+Pair the iPhone with IceScreen Touch, enable the Automation API, and start Screen Mirroring once. The setup steps are in the upstream [IceScreen Touch guide](https://github.com/shinplaster/IceScreenTouch/blob/main/docs/USER-GUIDE.md) and [Automation API guide](https://github.com/shinplaster/IceScreenTouch/blob/main/docs/API.md).
 
-The build is unsigned and includes no AirPlay receiver. Do not disable Windows security to run it. Upstream source is built without changes; its original name is retained for this private-use upstream build, not a rebranded product. See upstream license and trademark terms.
+IceScreen Touch provides Bluetooth input and the local Automation API, but it does not receive AirPlay video. A separate receiver is still required. 5KPlayer is detected by default; if either companion app is installed elsewhere, click **Set up connection apps** once and select its executable. Keep the phone mirrored while playing.
+
+## Everyday use
+
+1. Extract the latest `EnjoyMatch3-Windows` artifact from this repository's GitHub Actions.
+2. Open `EnjoyMatch3.exe` and enable **Enable live controls** to allow moves.
+3. Press **Connect + Start**. The app opens missing companion programs, waits up to 45 seconds for the Automation API and phone image, and starts play. The same window shows status and the live phone preview.
+
+Leave live controls unchecked for preview-only mode. If connection setup is incomplete, the app reports that pairing, mirroring, or the Automation API still needs attention.
+
+The build is unsigned and does not change Windows security settings. IceScreen Touch remains an upstream dependency. Its source is MIT licensed; the app name and icon remain theirs. See its [license](https://github.com/shinplaster/IceScreenTouch/blob/main/LICENSE) and [trademark notes](https://github.com/shinplaster/IceScreenTouch/blob/main/TRADEMARKS.md).

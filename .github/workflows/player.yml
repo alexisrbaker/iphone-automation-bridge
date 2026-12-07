@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - player.py
+      - launcher.py
       - recognize.py
       - match3.py
       - requirements.txt
@@ -21,7 +22,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt pyinstaller ./upstream/clients/python
-      - run: python -m compileall player.py recognize.py match3.py
+      - run: python -m compileall player.py launcher.py recognize.py match3.py
       - run: python -m PyInstaller --onefile --windowed --name EnjoyMatch3 --collect-all icescreentouch player.py
       - uses: actions/upload-artifact@v4
         with:

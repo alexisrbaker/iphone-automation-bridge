@@ -1,8 +1,11 @@
 import queue
+import sys
+import types
 import unittest
 from unittest.mock import patch
+from PIL import Image
 
-from player import new_round_ready, restart_label_visible, restart_round
+from player import connect_and_play, new_round_ready, restart_label_visible, restart_round
 
 
 class FakePhone:
@@ -19,6 +22,14 @@ class FakePhone:
     def find_text(self, text, **kwargs):
         self.text_queries.append((text, kwargs))
         return [text]
+
+
+class FakeStop:
+    def is_set(self):
+        return False
+
+    def wait(self, seconds):
+        return False
 
 
 class RestartRoundTests(unittest.TestCase):
@@ -70,6 +81,62 @@ class RestartRoundTests(unittest.TestCase):
             phone.text_queries,
             [("Start new round", {"match": "contains"})],
         )
+
+    def test_connect_starts_the_bot_directly_when_phone_capture_is_ready(self):
+        class Screenshot:
+            def to_pil(self):
+                return Image.new("RGB", (479, 1033))
+
+        class Client:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def screenshot(self, **_):
+                return Screenshot()
+
+        fake_module = types.SimpleNamespace(Client=Client)
+        events = queue.Queue()
+        with patch.dict(sys.modules, {"icescreentouch": fake_module}), \
+             patch("player.start_companions") as launch, \
+             patch("player.worker") as run_bot:
+            connect_and_play(FakeStop(), events, True)
+
+        launch.assert_not_called()
+        run_bot.assert_called_once()
+
+    def test_connect_launches_companions_after_initial_connection_failure(self):
+        class Screenshot:
+            def to_pil(self):
+                return Image.new("RGB", (479, 1033))
+
+        attempts = {"count": 0}
+
+        class Client:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def screenshot(self, **_):
+                attempts["count"] += 1
+                if attempts["count"] == 1:
+                    raise RuntimeError("API not ready")
+                return Screenshot()
+
+        fake_module = types.SimpleNamespace(Client=Client)
+        events = queue.Queue()
+        with patch.dict(sys.modules, {"icescreentouch": fake_module}), \
+             patch("player.start_companions", return_value=["Opened companion apps"]) as launch, \
+             patch("player.worker") as run_bot:
+            connect_and_play(FakeStop(), events, True)
+
+        launch.assert_called_once()
+        run_bot.assert_called_once()
+        self.assertIn("Opened companion apps", events.get_nowait())
 
 
 if __name__ == "__main__":

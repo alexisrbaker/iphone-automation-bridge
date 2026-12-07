@@ -1,10 +1,11 @@
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, filedialog
 import threading,queue,time
 import numpy as np
 from recognize import analyze, board_is_complete
 from PIL import ImageTk
 from match3 import moves,matches
+from launcher import start_companions, save_companion_path
 
 def point(cell):
     y,x=cell
@@ -122,9 +123,41 @@ def worker(stop,events,live):
     finally:
         events.put(None)
 
+def connect_and_play(stop,events,live):
+    """Start companion apps, wait for a usable phone capture, then play."""
+    try:
+        from icescreentouch import Client
+        deadline=time.monotonic()+45
+        last_error=None
+        companions_started=False
+        while not stop.is_set() and time.monotonic()<deadline:
+            try:
+                with Client() as phone:
+                    shot=phone.screenshot(max_size=997).to_pil()
+                if 0.43 < shot.width/shot.height < 0.53:
+                    worker(stop,events,live)
+                    return
+                last_error="the phone screenshot has unexpected proportions"
+            except Exception as exc:
+                last_error=str(exc)
+            if not companions_started:
+                for note in start_companions():
+                    events.put(note)
+                companions_started=True
+            events.put("Waiting for IceScreen Touch, AirPlay mirroring, and the iPhone game")
+            if stop.wait(1):
+                break
+        if not stop.is_set():
+            detail=f" Last error: {last_error}" if last_error else ""
+            events.put("Connection timed out. Finish the one-time iPhone pairing, mirroring, and Automation API setup, then try again."+detail)
+        events.put(None)
+    except Exception as exc:
+        events.put(f"Could not start the connection: {exc}")
+        events.put(None)
+
 def main():
     root=tk.Tk(); root.title("Enjoy Match 3")
-    root.geometry("530x780")
+    root.geometry("530x830")
     events=queue.Queue(); stop=threading.Event()
     status=tk.StringVar(value="Open an active Match 3 board before starting.")
     live=tk.BooleanVar(value=False)
@@ -133,8 +166,28 @@ def main():
         nonlocal running
         if running: return
         running=True; stop.clear()
+        status.set("Connecting to the iPhone.")
         start_button.config(state="disabled")
-        threading.Thread(target=worker,args=(stop,events,live.get()),daemon=True).start()
+        threading.Thread(target=connect_and_play,args=(stop,events,live.get()),daemon=True).start()
+    def configure_apps():
+        choices=(
+            ("IceScreen Touch", "icescreentouch"),
+            ("AirPlay receiver (5KPlayer)", "airplay_receiver"),
+        )
+        for label,key in choices:
+            selected=filedialog.askopenfilename(
+                parent=root,title=f"Choose {label}",
+                filetypes=(("Windows application", "*.exe"),("All files", "*.*")),
+            )
+            if not selected:
+                status.set("Setup cancelled; existing app paths were kept")
+                return
+            try:
+                save_companion_path(key,selected)
+            except OSError as exc:
+                status.set(f"Could not save app path: {exc}")
+                return
+        status.set("Connection app paths saved; use Connect + Start")
     def poll():
         nonlocal running
         try:
@@ -152,7 +205,8 @@ def main():
     ttk.Label(root,text="Enjoy Match 3",font=("Segoe UI",18)).pack(pady=12)
     ttk.Checkbutton(root,text="Enable live controls (otherwise preview only)",variable=live).pack()
     ttk.Label(root,textvariable=status,wraplength=480).pack(pady=15)
-    start_button=ttk.Button(root,text="Start",command=start); start_button.pack()
+    ttk.Button(root,text="Set up connection apps",command=configure_apps).pack(pady=3)
+    start_button=ttk.Button(root,text="Connect + Start",command=start); start_button.pack()
     ttk.Button(root,text="Stop",command=stop.set).pack(pady=5)
     root.protocol("WM_DELETE_WINDOW",lambda:(stop.set(),root.destroy()))
     picture=ttk.Label(root); picture.pack()

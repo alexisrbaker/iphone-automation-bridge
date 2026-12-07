@@ -5,6 +5,7 @@ on:
     paths:
       - 'recognize.py'
       - 'player.py'
+      - 'launcher.py'
       - 'match3.py'
       - 'tests/**'
       - '.github/workflows/match3-windows.yml'
@@ -31,3 +32,5 @@ jobs:
           name: EnjoyMatch3-Windows
           path: dist/EnjoyMatch3.exe
           if-no-files-found: error
+
+
