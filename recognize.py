@@ -11,8 +11,8 @@ def analyze(im, threshold=0.14):
     for y in range(8):
         for x in range(6):
             if (y,x) in ((0,0),(7,5)): continue
-            cx=(53+73.5*x)/478*w; cy=(295+73.5*y)/997*h
-            crop=im.crop((int(cx-28/478*w),int(cy-29/997*h),int(cx+28/478*w),int(cy+29/997*h))).resize((24,24))
+            cx=(55+73.5*x)/479*w; cy=(296+73.5*y)/1033*h
+            crop=im.crop((int(cx-28/479*w),int(cy-29/1033*h),int(cx+28/479*w),int(cy+29/1033*h))).resize((24,24))
             a=np.asarray(crop,dtype=float)/255
             sat=a.max(2)-a.min(2)
             feature=np.concatenate([(a*sat[:,:,None]).ravel(),sat.ravel()])
