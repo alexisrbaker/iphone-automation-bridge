@@ -42,14 +42,19 @@ jobs:
         run: >-
           dotnet test IceScreenTouch.slnx --configuration Release --no-build
           --filter "FullyQualifiedName!~ScreenSamplerTests&FullyQualifiedName!~WindowCaptureTests&FullyQualifiedName!~Win32WindowsTests"
-      - name: Package patched IceScreen Touch
+      - name: Publish patched IceScreen Touch
         working-directory: upstream
-        run: .\tools\publish.ps1 -NoZip
+        run: dotnet publish src/IceScreenTouch.Windows/IceScreenTouch.Windows.csproj -p:PublishProfile=win-x64 --nologo
       - name: Stage executable
         shell: pwsh
         run: |
+          $publish = 'upstream\artifacts\publish\win-x64'
+          $files = @(Get-ChildItem -LiteralPath $publish -File)
+          if ($files.Count -ne 1 -or $files[0].Name -ne 'IceScreenTouch.exe') {
+            throw "Expected one self-contained IceScreenTouch.exe, found: $($files.Name -join ', ')"
+          }
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item upstream\artifacts\publish\win-x64\IceScreenTouch.exe dist\IceScreenTouch.exe
+          Copy-Item (Join-Path $publish 'IceScreenTouch.exe') dist\IceScreenTouch.exe
           Get-FileHash dist\IceScreenTouch.exe -Algorithm SHA256
       - uses: actions/upload-artifact@v4
         with:
