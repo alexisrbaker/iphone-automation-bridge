@@ -1,0 +1,59 @@
+name: IceScreen HID recovery build
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/patch_icescreen.py'
+      - 'tools/icescreen-patch/**'
+      - 'tests/test_icescreen_patch.py'
+      - '.github/workflows/icescreen-recovery.yml'
+permissions:
+  contents: read
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: shinplaster/IceScreenTouch
+          ref: 70c3f7c9dd4551b72bd05361ebddc7e440c83a04
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.1xx
+      - name: Apply the HID notification recovery patch
+        run: python tools/patch_icescreen.py upstream
+      - name: Restore
+        working-directory: upstream
+        run: dotnet restore IceScreenTouch.slnx
+      - name: Build IceScreen Touch
+        working-directory: upstream
+        run: dotnet build IceScreenTouch.slnx --configuration Release --no-restore
+      - name: Run IceScreen regression tests
+        working-directory: upstream
+        run: >-
+          dotnet test IceScreenTouch.slnx --configuration Release --no-build
+          --filter "FullyQualifiedName!~ScreenSamplerTests&FullyQualifiedName!~WindowCaptureTests&FullyQualifiedName!~Win32WindowsTests"
+      - name: Package patched IceScreen Touch
+        working-directory: upstream
+        run: .\tools\publish.ps1 -NoZip
+      - name: Stage executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item upstream\artifacts\publish\win-x64\IceScreenTouch.exe dist\IceScreenTouch.exe
+          Get-FileHash dist\IceScreenTouch.exe -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IceScreenTouch-HID-Recovery-Windows
+          path: dist/IceScreenTouch.exe
+          if-no-files-found: error
+
