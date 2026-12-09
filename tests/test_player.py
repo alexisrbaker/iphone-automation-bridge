@@ -5,7 +5,10 @@ import unittest
 from unittest.mock import patch
 from PIL import Image
 
-from player import connect_and_play, new_round_ready, restart_label_visible, restart_round
+from player import (
+    connect_and_play, new_round_ready, restart_label_visible, restart_round,
+    touch_link_ready,
+)
 
 
 class FakePhone:
@@ -33,6 +36,25 @@ class FakeStop:
 
 
 class RestartRoundTests(unittest.TestCase):
+    def test_touch_link_readiness_uses_subscription_state(self):
+        class Device:
+            def __init__(self, subscribed):
+                self.subscribed = subscribed
+
+        class Status:
+            def __init__(self, *devices):
+                self.devices = devices
+
+        class Phone:
+            def __init__(self, status):
+                self.status = status
+
+            def get_status(self):
+                return self.status
+
+        self.assertFalse(touch_link_ready(Phone(Status(Device(False)))))
+        self.assertTrue(touch_link_ready(Phone(Status(Device(False), Device(True)))))
+
     def test_live_mode_taps_the_unique_new_round_label(self):
         phone = FakePhone()
         events = queue.Queue()
@@ -87,8 +109,11 @@ class RestartRoundTests(unittest.TestCase):
             def to_pil(self):
                 return Image.new("RGB", (479, 1033))
 
+        client_counts = {"opened": 0}
+
         class Client:
             def __enter__(self):
+                client_counts["opened"] += 1
                 return self
 
             def __exit__(self, *_):
@@ -106,6 +131,7 @@ class RestartRoundTests(unittest.TestCase):
 
         launch.assert_not_called()
         run_bot.assert_called_once()
+        self.assertEqual(client_counts["opened"], 1)
 
     def test_connect_launches_companions_after_initial_connection_failure(self):
         class Screenshot:
@@ -136,7 +162,39 @@ class RestartRoundTests(unittest.TestCase):
 
         launch.assert_called_once()
         run_bot.assert_called_once()
-        self.assertIn("Opened companion apps", events.get_nowait())
+        messages = []
+        while not events.empty():
+            messages.append(events.get_nowait())
+        self.assertIn("Opened companion apps", messages)
+
+    def test_connect_recreates_client_after_transient_session_failure(self):
+        class Screenshot:
+            def to_pil(self):
+                return Image.new("RGB", (479, 1033))
+
+        clients = {"opened": 0}
+
+        class Client:
+            def __enter__(self):
+                clients["opened"] += 1
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def screenshot(self, **_):
+                return Screenshot()
+
+        fake_module = types.SimpleNamespace(Client=Client)
+        events = queue.Queue()
+        with patch.dict(sys.modules, {"icescreentouch": fake_module}), \
+             patch("player.start_companions", return_value=[]), \
+             patch("player.worker", side_effect=[ConnectionError("temporary"), None]) as run_bot:
+            connect_and_play(FakeStop(), events, True)
+
+        self.assertEqual(clients["opened"], 2)
+        self.assertEqual(run_bot.call_count, 2)
+        self.assertIn("IceScreen session interrupted; reconnecting automatically", list(events.queue))
 
 
 if __name__ == "__main__":

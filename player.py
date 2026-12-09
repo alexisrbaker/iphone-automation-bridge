@@ -37,142 +37,169 @@ def restart_label_visible(phone):
     return bool(phone.find_text("Start new round", match="contains"))
 
 
-def worker(stop,events,live):
-    try:
+def touch_link_ready(phone):
+    """Return whether IceScreen currently has a subscribed BLE touch device."""
+    get_status = getattr(phone, "get_status", None)
+    if not callable(get_status):
+        # Keep compatibility with older IceScreen clients and lightweight fakes.
+        return True
+    status = get_status()
+    return any(device.subscribed for device in status.devices)
+
+
+def worker(stop,events,live,phone=None):
+    """Play using an existing IceScreen client, or own one for direct callers."""
+    if phone is None:
         from icescreentouch import Client
         with Client() as phone:
-            previous=None
-            rejected=set()
-            last_move=None
-            restart_pending=False
-            restart_started=None
-            restart_board=None
-            step = 0
-            unchanged_after_swipe = 0
-            while not stop.is_set():
-                step += 1
-                if stop.is_set(): break
-                shot=phone.screenshot(max_size=997).to_pil()
-                if not 0.43 < shot.width/shot.height < 0.53:
-                    raise RuntimeError("Unexpected screen proportions")
-                settled=False
-                for attempt in range(20):
-                    if stop.wait(0.35): return
-                    next_shot=phone.screenshot(max_size=997).to_pil()
-                    a=np.asarray(shot.convert('RGB').resize((240,520)),dtype=float)[125:435]
-                    b=np.asarray(next_shot.convert('RGB').resize((240,520)),dtype=float)[125:435]
-                    shot=next_shot
-                    if np.mean(np.abs(a-b))<1.5:
-                        settled=True; break
-                if not settled:
-                    events.put('Waiting for board animation'); continue
-                board,preview=analyze(shot)
-                events.put(preview.copy())
-                if restart_pending:
-                    # A new round replaces the board and resets the game's score.
-                    # Board change is the primary signal; label disappearance also
-                    # handles the unlikely case where the random board repeats.
-                    label_visible=restart_label_visible(phone)
-                    if new_round_ready(board,restart_board,label_visible):
-                        restart_pending=False
-                        restart_started=None
-                        restart_board=None
-                        previous=None
-                        rejected.clear()
-                        last_move=None
-                    else:
-                        if time.monotonic()-restart_started > 12:
-                            events.put("New round did not produce a fresh board; stopped.")
-                            break
-                        if stop.wait(0.5): break
-                        continue
-                if not board_is_complete(board):
-                    events.put("Waiting for every playable tile to settle")
+            _run_session(stop, events, live, phone)
+        return
+    _run_session(stop, events, live, phone)
+
+
+def _run_session(stop,events,live,phone):
+        previous=None
+        rejected=set()
+        last_move=None
+        restart_pending=False
+        restart_started=None
+        restart_board=None
+        step = 0
+        unchanged_after_swipe = 0
+        last_link_notice = 0.0
+        while not stop.is_set():
+            step += 1
+            if stop.is_set(): break
+            if live and not touch_link_ready(phone):
+                now = time.monotonic()
+                if now - last_link_notice >= 5:
+                    events.put("Waiting for the iPhone touch link; it will resume automatically")
+                    last_link_notice = now
+                previous=None
+                rejected.clear()
+                last_move=None
+                unchanged_after_swipe=0
+                if stop.wait(1): break
+                continue
+            shot=phone.screenshot(max_size=997).to_pil()
+            if not 0.43 < shot.width/shot.height < 0.53:
+                raise RuntimeError("Unexpected screen proportions")
+            settled=False
+            for attempt in range(20):
+                if stop.wait(0.35): return
+                next_shot=phone.screenshot(max_size=997).to_pil()
+                a=np.asarray(shot.convert('RGB').resize((240,520)),dtype=float)[125:435]
+                b=np.asarray(next_shot.convert('RGB').resize((240,520)),dtype=float)[125:435]
+                shot=next_shot
+                if np.mean(np.abs(a-b))<1.5:
+                    settled=True; break
+            if not settled:
+                events.put('Waiting for board animation'); continue
+            board,preview=analyze(shot)
+            events.put(preview.copy())
+            if restart_pending:
+                # A new round replaces the board and resets the game's score.
+                # Board change is the primary signal; label disappearance also
+                # handles the unlikely case where the random board repeats.
+                label_visible=restart_label_visible(phone)
+                if new_round_ready(board,restart_board,label_visible):
+                    restart_pending=False
+                    restart_started=None
+                    restart_board=None
+                    previous=None
+                    rejected.clear()
+                    last_move=None
+                else:
+                    if time.monotonic()-restart_started > 12:
+                        events.put("New round did not produce a fresh board; stopped.")
+                        break
+                    if stop.wait(0.5): break
+                    continue
+            if not board_is_complete(board):
+                events.put("Waiting for every playable tile to settle")
+                if stop.wait(0.8): break
+                continue
+            options=moves(board)
+            preview.save("preview.png")
+            if matches(board):
+                if stop.wait(0.7): break
+                continue
+            if not options:
+                if restart_round(phone,live,events):
+                    restart_pending=True
+                    restart_started=time.monotonic()
+                    restart_board=board
+                    continue
+                break
+            if board==previous:
+                unchanged_after_swipe += 1
+                # A screenshot can briefly repeat while the app is still
+                # animating or the capture service is returning a cached
+                # frame. Do not reject a move on the first unchanged read.
+                if unchanged_after_swipe < 3:
+                    events.put("Waiting for the board to update after the swipe")
                     if stop.wait(0.8): break
                     continue
-                options=moves(board)
-                preview.save("preview.png")
-                if matches(board):
-                    if stop.wait(0.7): break
-                    continue
-                if not options:
-                    if restart_round(phone,live,events):
-                        restart_pending=True
-                        restart_started=time.monotonic()
-                        restart_board=board
-                        continue
-                    break
-                if board==previous:
-                    unchanged_after_swipe += 1
-                    # A screenshot can briefly repeat while the app is still
-                    # animating or the capture service is returning a cached
-                    # frame. Do not reject a move on the first unchanged read.
-                    if unchanged_after_swipe < 3:
-                        events.put("Waiting for the board to update after the swipe")
-                        if stop.wait(0.8): break
-                        continue
-                    rejected.add(last_move)
-                else:
-                    rejected.clear()
-                    unchanged_after_swipe = 0
-                options=[o for o in options if (o[1],o[2]) not in rejected]
-                if not options:
-                    # Keep watching for an updated board instead of declaring
-                    # a dead board from a potentially stale capture.
-                    events.put("No move confirmed yet; refreshing the board")
-                    rejected.clear()
-                    previous=None
-                    last_move=None
-                    unchanged_after_swipe=0
-                    if stop.wait(1.0): break
-                    continue
-                score,a,b=options[0]
-                events.put(f"Move {step}: {a} to {b}, {score} matched tiles")
-                if not live: break
-                if stop.wait(0.3): break
-                check,_=analyze(phone.screenshot(max_size=997).to_pil())
-                if check!=board: continue
-                if stop.is_set(): break
-                phone.swipe(point(a),point(b),duration_ms=300)
-                last_move=(a,b)
-                previous=board
+                rejected.add(last_move)
+            else:
+                rejected.clear()
+                unchanged_after_swipe = 0
+            options=[o for o in options if (o[1],o[2]) not in rejected]
+            if not options:
+                # Keep watching for an updated board instead of declaring
+                # a dead board from a potentially stale capture.
+                events.put("No move confirmed yet; refreshing the board")
+                rejected.clear()
+                previous=None
+                last_move=None
                 unchanged_after_swipe=0
-                if stop.wait(1.2): break
-    except Exception as e:
-        events.put(str(e))
-    finally:
-        events.put(None)
+                if stop.wait(1.0): break
+                continue
+            score,a,b=options[0]
+            events.put(f"Move {step}: {a} to {b}, {score} matched tiles")
+            if not live: break
+            if stop.wait(0.3): break
+            check,_=analyze(phone.screenshot(max_size=997).to_pil())
+            if check!=board: continue
+            if stop.is_set(): break
+            phone.swipe(point(a),point(b),duration_ms=300)
+            last_move=(a,b)
+            previous=board
+            unchanged_after_swipe=0
+            if stop.wait(1.2): break
 
 def connect_and_play(stop,events,live):
-    """Start companion apps, wait for a usable phone capture, then play."""
+    """Keep one API client for the run and recover temporary service failures."""
     try:
         from icescreentouch import Client
-        deadline=time.monotonic()+45
-        last_error=None
-        companions_started=False
-        while not stop.is_set() and time.monotonic()<deadline:
+        retry_delay=1
+        while not stop.is_set():
             try:
                 with Client() as phone:
                     shot=phone.screenshot(max_size=997).to_pil()
-                if 0.43 < shot.width/shot.height < 0.53:
-                    worker(stop,events,live)
-                    return
-                last_error="the phone screenshot has unexpected proportions"
+                    if not 0.43 < shot.width/shot.height < 0.53:
+                        raise RuntimeError("the phone screenshot has unexpected proportions")
+                    events.put("Connected to IceScreen; waiting for the game board")
+                    worker(stop,events,live,phone)
+                return
             except Exception as exc:
-                last_error=str(exc)
-            if not companions_started:
+                if stop.is_set():
+                    break
+                # Avoid displaying raw API exceptions, which can contain request
+                # details. The useful action is that recovery is automatic.
+                events.put("IceScreen session interrupted; reconnecting automatically")
                 for note in start_companions():
                     events.put(note)
-                companions_started=True
-            events.put("Waiting for IceScreen Touch, AirPlay mirroring, and the iPhone game")
-            if stop.wait(1):
-                break
-        if not stop.is_set():
-            detail=f" Last error: {last_error}" if last_error else ""
-            events.put("Connection timed out. Finish the one-time iPhone pairing, mirroring, and Automation API setup, then try again."+detail)
-        events.put(None)
+                if stop.wait(retry_delay):
+                    break
+                retry_delay=min(retry_delay*2,10)
+                continue
+            retry_delay=1
+        
     except Exception as exc:
-        events.put(f"Could not start the connection: {exc}")
+        if not stop.is_set():
+            events.put(f"Could not start the IceScreen client: {exc}")
+    finally:
         events.put(None)
 
 def main():
